@@ -7,6 +7,12 @@ to fix.
 
 **The audit covered only the original frontend. No other repository file was modified.**
 
+> **Implementation note (2026-12-15):** the playable recreation currently uses the
+> deliberately tuned drop rates and minimum equipment value documented in
+> [`docs/balance-notes.md`](balance-notes.md) (v2 balance). This audit continues to describe the
+> original 17yy frontend; §8's "faithful vs fixed" recommendations remain the reference for
+> non-balance behavior.
+
 ## Sources and line-reference conventions
 
 | Alias | File |

@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+import balance
+
 # ---------------------------------------------------------------------------
 # Constants (kept in one place so the UI and tests can share them)
 # ---------------------------------------------------------------------------
@@ -612,6 +614,7 @@ class recipe:
                     value = rnd(player.level * 1.5, player.level * 3, player.rng)
                     if eq_type == "Helmet":
                         value = int(math.floor(value / 2))
+                    value = max(balance.MIN_EQUIPMENT_VALUE, int(value))
                     return item(
                         "equipment",
                         f"31{SLOT_INDEX_BY_EQUIP_TYPE[eq_type]}",
@@ -641,6 +644,7 @@ class recipe:
                     continue
                 base = 4 + (1 if player.has_talisman(3) else 0)
                 value = int(equip.value * base + rnd(1, player.level, player.rng))
+                value = max(balance.MIN_EQUIPMENT_VALUE, value)
                 return item(
                     "equipment",
                     f"41{SLOT_INDEX_BY_EQUIP_TYPE[eq_type]}",
@@ -1444,6 +1448,7 @@ class player:
             equip = candidates[0]
             base = 4 + (1 if self.has_talisman(3) else 0)
             value = int(equip.value * base + self._rnd(1, self.level))
+            value = max(balance.MIN_EQUIPMENT_VALUE, value)
             out = item(
                 "equipment",
                 f"41{SLOT_INDEX_BY_EQUIP_TYPE[equip_type]}",
@@ -1532,6 +1537,7 @@ class player:
             value = int(self._rnd(self.level * 1.5, self.level * 3))
             if equip_type == "Helmet":
                 value = int(math.floor(value / 2))
+            value = max(balance.MIN_EQUIPMENT_VALUE, value)
             out = item(
                 "equipment",
                 f"31{SLOT_INDEX_BY_EQUIP_TYPE[equip_type]}",
@@ -1888,9 +1894,24 @@ class rat:
     # ------------------------------------------------------------------ drops
     @staticmethod
     def _luck_factor(player: player, now: float) -> float:
-        """1 - luck/(1500+luck); 财富 doubles the luck used in the formula."""
+        """q = SCALE/(SCALE+luck); 财富 doubles the luck used in the formula."""
         luck = player.luck * 2 if player.is_wealth_active(now) else player.luck
-        return 1 - luck / (1500 + luck)
+        return balance.LUCK_DROP_SCALE / (balance.LUCK_DROP_SCALE + luck)
+
+    @staticmethod
+    def _item_drop_target(luck_factor: float) -> int:
+        """Denominator of the equipment frequency roll (1 in N per attack event)."""
+        return math.ceil(balance.ITEM_DROP_BASE_DENOM * luck_factor)
+
+    @staticmethod
+    def _legendary_drop_target(luck_factor: float) -> int:
+        """Denominator of the legendary roll (1 in N per successful item drop)."""
+        return math.ceil(balance.LEGENDARY_DROP_DENOM * luck_factor)
+
+    @staticmethod
+    def _material_drop_target(luck_factor: float) -> int:
+        """Denominator of the material roll (1 in N per successful item drop)."""
+        return math.ceil(balance.MATERIAL_DROP_DENOM * luck_factor)
 
     def _drop_potions(self, player: player) -> None:
         if self._roll(50):
@@ -1945,13 +1966,13 @@ class rat:
 
     def _roll_equipment(self, player: player, luck_factor: float) -> Optional[item]:
         filters = player.loot_filters
-        # Legendary first (1 in ceil(150*luckFactor)), then rare (1/15).
-        legendary_target = math.ceil(150 * luck_factor)
+        # Legendary first, then rare; denominators are centrally tuned in balance.py.
+        legendary_target = self._legendary_drop_target(luck_factor)
         tier: Optional[str] = None
         if self._roll(legendary_target) and filters.get("legendary", True):
             tier = "tier-legendary"
         else:
-            if self._roll(15) and filters.get("rare", True):
+            if self._roll(balance.RARE_DROP_DENOM) and filters.get("rare", True):
                 tier = "tier-rare"
             else:
                 if not filters.get("magic", True):
@@ -1970,6 +1991,7 @@ class rat:
             value = math.floor(self._rnd(level * 1.5, level * 3))
         if equip_type == "Helmet":
             value = int(math.floor(value / 2))
+        value = max(balance.MIN_EQUIPMENT_VALUE, int(value))
         slot_idx = SLOT_INDEX_BY_EQUIP_TYPE[equip_type]
         rarity_digit = TIER_TO_RARITY[tier]
         return item(
@@ -1981,8 +2003,8 @@ class rat:
         )
 
     def _drop_items(self, player: player, luck_factor: float, now: float) -> None:
-        # Frequency roll: roughly 1% at zero luck, more with luck/wealth.
-        drop_target = math.ceil(100 * luck_factor)
+        # Frequency roll: tuned in balance.py (2% base, more with luck/wealth).
+        drop_target = self._item_drop_target(luck_factor)
         if not self._roll(drop_target):
             return
         filters = player.loot_filters
@@ -1990,7 +2012,7 @@ class rat:
         if player.luck > CRAFT_LUCK_REQ:
             self._drop_necklace(player)
             # Materials need a second frequency roll, and the orange checkbox.
-            material_roll = self._roll(math.ceil(100 * luck_factor))
+            material_roll = self._roll(self._material_drop_target(luck_factor))
             if material_roll and filters.get("material", True):
                 self._drop_material(player)
 

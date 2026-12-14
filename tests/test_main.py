@@ -7,6 +7,7 @@ Run with either:
 
 from __future__ import annotations
 
+import math
 import random
 import tempfile
 import unittest
@@ -221,6 +222,43 @@ class CombatTests(unittest.TestCase):
 
 
 class DropTests(unittest.TestCase):
+    def test_default_balance_tuning(self):
+        # Lock the v2 balance defaults; update these together with balance.py
+        # if you intentionally re-tune the game.
+        self.assertEqual(main.balance.ITEM_DROP_BASE_DENOM, 50)
+        self.assertEqual(main.balance.LEGENDARY_DROP_DENOM, 60)
+        self.assertEqual(main.balance.RARE_DROP_DENOM, 9)
+        self.assertEqual(main.balance.MATERIAL_DROP_DENOM, 50)
+        self.assertEqual(main.balance.MIN_EQUIPMENT_VALUE, 1)
+        self.assertEqual(main.balance.LUCK_DROP_SCALE, 1500)
+
+    def test_drop_targets_follow_luck_factor(self):
+        # luck 0: q = 1
+        self.assertEqual(main.rat._item_drop_target(1.0), 50)
+        self.assertEqual(main.rat._legendary_drop_target(1.0), 60)
+        self.assertEqual(main.rat._material_drop_target(1.0), 50)
+        # luck 100: q = 1500/1600 = 0.9375
+        q = 1500 / 1600
+        self.assertEqual(main.rat._item_drop_target(q), math.ceil(50 * q))
+        self.assertEqual(main.rat._item_drop_target(q), 47)
+        self.assertEqual(main.rat._legendary_drop_target(q), 57)
+        self.assertEqual(main.rat._material_drop_target(q), 47)
+        # luck 1000: q = 1500/2500 = 0.6
+        q = 0.6
+        self.assertEqual(main.rat._item_drop_target(q), 30)
+        self.assertEqual(main.rat._legendary_drop_target(q), 36)
+        self.assertEqual(main.rat._material_drop_target(q), 30)
+
+    def test_dropped_equipment_value_is_at_least_one(self):
+        p = main.player()
+        p.level = 1
+        # ZeroRNG: magic Armor would roll 0; v2 balance clamps it to 1.
+        armor = main.rat(rng=ZeroRNG())._roll_equipment(p, 1.0)
+        self.assertEqual((armor.name, armor.value), ("Armor", 1))
+        # Helmet halves a 0 roll -> still clamped to 1.
+        helmet = main.rat(rng=SequenceRNG([0.0, 0.0, 0.5, 0.0]))._roll_equipment(p, 1.0)
+        self.assertEqual((helmet.name, helmet.value), ("Helmet", 1))
+
     def test_no_drop_with_zero_rng(self):
         p = main.player(rng=ZeroRNG())
         r = main.rat(rng=ZeroRNG())
@@ -592,6 +630,16 @@ class CraftAndTalismanTests(unittest.TestCase):
         self.assertEqual((out.name, out.tier, out.id), ("Helmet", "tier-legendary", "312"))
         self.assertEqual(out.value, 7)  # floor(15 / 2)
         self.assertIn("变换出了一件物品", p.logs.LogList[-1])
+
+    def test_crafted_legendary_helmet_is_also_clamped_to_one(self):
+        p = self.p
+        p.level = 1
+        p.rng = SequenceRNG([0.0])  # rnd(1.5, 3) -> 1; helmet floor(1/2) -> 0
+        m = make_equipment("Helmet", "tier-magic", 2)
+        r = make_equipment("Helmet", "tier-rare", 3)
+        put_cube(p, m, r, material("Crystal"))
+        self.assertTrue(p.craft())
+        self.assertEqual(p.inventory[-1].value, 1)
 
     def test_talisman_sequence_prestige_and_stacking(self):
         p = self.p
