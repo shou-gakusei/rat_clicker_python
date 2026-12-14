@@ -266,3 +266,13 @@ python -m unittest discover -s tests -v
 - 佣兵寿命与技能到期采用近似模型；具体见 §6 与 `docs/frontend-spec.md`。
 - 后期内容（合成、护身符、高级佣兵）适合挂机；单机数值完全遵循原版，升级曲线较慢。
 - 原版 17yy 外层网页（导航、评论、广告）未复刻，只复刻游戏本体与攻略。
+
+### 常见问题
+
+**启动时终端出现很多 `libpng warning: iCCP: known incorrect sRGB profile`？**
+
+这是原版素材 PNG 里内嵌的 sRGB ICC 配置文件损坏导致的 libpng 警告，**不影响游戏运行**（窗口仍会正常打开）。仓库里的 `assets/` 已经统一剥离了出问题的 `iCCP` 块（仅删除元数据，像素数据未改动，已逐文件校验），正常不会再出现。如果你之后替换或重新下载了原素材，警告可能再次出现；可以用 Pillow 重新另存，或删除 PNG 的 `iCCP` 块。
+
+**运行 `python game.py` 没有反应/提示找不到文件？**
+
+确认命令是 `python game.py`（末尾不要多输入 `.`），并且当前目录是仓库根目录；如果提示缺少 PyQt5，执行 `python -m pip install -r requirements.txt`。正常启动后会弹出一个 1280×880 的深色窗口。
