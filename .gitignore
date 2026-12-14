@@ -1,0 +1,23 @@
+# Python runtime / test artefacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Save files written while playing or testing
+savegame.json
+savegame.json.tmp
+*.save.json
+*.tmp
+
+# Local scratch / log files
+_ui_test_err.log
+*.log
+
+# Saved 17yy reference page (kept locally as the source material, not redistributed)
+/无尽的灭鼠大战中文版在线玩 - 17yy小游戏.html
+/无尽的灭鼠大战中文版在线玩 - 17yy小游戏_files/
+
+# Local .rules directory (if present)
+/.rules/
